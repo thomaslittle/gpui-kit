@@ -105,6 +105,7 @@ pub struct NumberInput {
     increment_button: Option<ButtonDecorator>,
     input: Option<AnyElement>,
     controls_right: bool,
+    step_buttons: bool,
     accessibility_label: Option<SharedString>,
 }
 
@@ -167,6 +168,7 @@ impl NumberInput {
             increment_button: None,
             input: None,
             controls_right: false,
+            step_buttons: true,
             accessibility_label: None,
         }
     }
@@ -199,6 +201,13 @@ impl NumberInput {
     /// Decorate the built-in text region with an editor, adornments, and styles.
     pub fn input(mut self, input: impl IntoElement) -> Self {
         self.input = Some(input.into_any_element());
+        self
+    }
+
+    /// Show step buttons. Keyboard and accessibility stepping remain available
+    /// when an application presents a separate scrub gutter instead.
+    pub fn step_buttons(mut self, visible: bool) -> Self {
+        self.step_buttons = visible;
         self
     }
 
@@ -281,7 +290,9 @@ impl RenderOnce for NumberInput {
                 }
             });
 
-        let content = if controls_right {
+        let content = if !self.step_buttons {
+            text.children(self.children).into_any_element()
+        } else if controls_right {
             div()
                 .flex()
                 .items_center()

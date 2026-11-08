@@ -1,6 +1,7 @@
 use gpui_base::TestSupportExt as _;
 use std::rc::Rc;
 
+use gpui_base::A11yDisabledExt as _;
 use gpui::{
     AbsoluteLength, AnyElement, App, AppContext as _, AvailableSpace, Context, Entity, FocusHandle,
     Focusable, FontFallbacks, FontFeatures, FontStyle, FontWeight, InteractiveElement, IntoElement,
@@ -220,6 +221,12 @@ impl CommandState {
         } else {
             self.reset_selection();
         }
+    }
+
+    /// The retained query editor, for host validation and input policy.
+    /// Command continues to own its value, selection, history and subscriptions.
+    pub fn query_input(&self) -> &Entity<InputState> {
+        &self.query_input
     }
 
     /// The current search query.
@@ -874,6 +881,7 @@ impl CommandState {
                     this.child(crate::Sizable::xsmall(Icon::new(IconName::Check).ml_auto()))
                 }),
             })
+            .a11y_disabled(disabled)
             .into_any_element()
     }
 
@@ -953,13 +961,13 @@ impl Render for CommandState {
                         .border_b_1()
                         .border_color(cx.theme().border)
                         .child(
-                            Input::new(&self.query_input)
-                                .prefix(
-                                    Icon::new(IconName::Search)
-                                        .text_color(cx.theme().muted_foreground),
-                                )
-                                .appearance(false)
-                                .p_0(),
+                            if let Some(render) = &self.options.query_input {
+                                render(&self.query_input, window, cx)
+                            } else {
+                                Input::new(&self.query_input)
+                                    .prefix(Icon::new(IconName::Search).text_color(cx.theme().muted_foreground))
+                                    .appearance(false).p_0().into_any_element()
+                            },
                         ),
                 )
             })

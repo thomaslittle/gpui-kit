@@ -281,6 +281,17 @@ impl SliderState {
         cx.notify();
     }
 
+    /// Commit one discrete accessibility edit, using the same event contract
+    /// as a pointer interaction followed by release.
+    fn commit_accessible_value(&mut self, value: f32, window: &mut Window, cx: &mut Context<Self>) {
+        if !value.is_finite() { return; }
+        let value = ((value / self.step).round() * self.step).clamp(self.min, self.max);
+        if self.value == SliderValue::Single(value) { return; }
+        self.set_value(value, window, cx);
+        cx.emit(SliderEvent::Change(self.value));
+        cx.emit(SliderEvent::Release(self.value));
+    }
+
     /// Get the value of the slider.
     pub fn value(&self) -> SliderValue {
         self.value
@@ -525,13 +536,20 @@ impl RenderOnce for Slider {
             // A disabled slider takes no value, from the pointer or from
             // assistive technology.
             .when(!self.disabled, |this| {
-                this.on_a11y_action(AccessibleAction::Increment, {
+                this.on_a11y_action(AccessibleAction::SetValue, {
+                    let state = slider_state.clone();
+                    move |data, window, cx| {
+                        if let Some(gpui::accesskit::ActionData::NumericValue(value)) = data {
+                            state.update(cx, |state, cx| state.commit_accessible_value(value.clamp(state.min as f64, state.max as f64) as f32, window, cx));
+                        }
+                    }
+                }).on_a11y_action(AccessibleAction::Increment, {
                     let state = slider_state.clone();
                     move |_, window, cx| {
                         state.update(cx, |state, cx| {
                             let value =
                                 (state.value().end() + state.step_value()).min(state.max_value());
-                            state.set_value(value, window, cx);
+                            state.commit_accessible_value(value, window, cx);
                         });
                     }
                 })
@@ -541,7 +559,7 @@ impl RenderOnce for Slider {
                         state.update(cx, |state, cx| {
                             let value =
                                 (state.value().end() - state.step_value()).max(state.min_value());
-                            state.set_value(value, window, cx);
+                            state.commit_accessible_value(value, window, cx);
                         });
                     }
                 })
