@@ -91,6 +91,7 @@ mod undo_history;
 mod virtual_list;
 
 pub use accordion::{Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger};
+pub use a11y_disabled::A11yDisabledExt;
 pub use alert_dialog::{
     AlertDialog, AlertDialogAction, AlertDialogBackdrop, AlertDialogCancel, AlertDialogClose,
     AlertDialogDescription, AlertDialogPopup, AlertDialogTitle, AlertDialogTrigger,

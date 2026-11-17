@@ -26,7 +26,8 @@ fn advance_focus(window: &mut Window, cx: &mut App, advance: fn(&mut Window, &mu
     // previous stop is itself), so the walk ends at the first repeated stop,
     // not only on a return to the one it began with.
     let mut visited = Vec::new();
-    while !container.contains_focused(window, cx) {
+    while !container.contains_focused(window, cx)
+        || (container.is_focused(window) && !container.tab_stop) {
         let focused = window.focused(cx);
         if visited.contains(&focused) {
             // No tab stop in the trap is reachable. Its own handle remains a
@@ -37,6 +38,31 @@ fn advance_focus(window: &mut Window, cx: &mut App, advance: fn(&mut Window, &mu
         visited.push(focused);
         advance(window, cx);
     }
+}
+
+/// Derive reverse traversal from the rendered forward order. Some backend tab
+/// maps stop their reverse walk on a background node before reaching the end
+/// of a nested group; scanning that walk cannot wrap the active trap.
+fn retreat_focus(window: &mut Window, cx: &mut App) {
+    let Some(container) = crate::active_focus_trap(window, cx) else {
+        window.focus_prev(cx);
+        return;
+    };
+    let start = window.focused(cx);
+    let mut visited = Vec::new();
+    let mut previous = None;
+    loop {
+        window.focus_next(cx);
+        let focused = window.focused(cx);
+        if visited.contains(&focused) { break; }
+        visited.push(focused.clone());
+        if focused != start && container.contains_focused(window, cx)
+            && !(container.is_focused(window) && !container.tab_stop) {
+            previous = focused;
+        }
+    }
+    previous.or(start.filter(|handle| container.contains(handle, window)))
+        .unwrap_or(container).focus(window, cx);
 }
 
 pub(crate) fn init(cx: &mut App) {
@@ -220,11 +246,21 @@ impl Root {
         root.update(cx, |root, cx| f(root, window, cx))
     }
     fn on_action_tab(&mut self, _: &Tab, window: &mut Window, cx: &mut Context<Self>) {
-        advance_focus(window, cx, Window::focus_next);
+        Self::focus_next(window, cx);
     }
 
     fn on_action_tab_prev(&mut self, _: &TabPrev, window: &mut Window, cx: &mut Context<Self>) {
-        advance_focus(window, cx, Window::focus_prev);
+        Self::focus_prev(window, cx);
+    }
+
+    /// Advance an application-routed Tab while preserving the active focus trap.
+    pub fn focus_next(window: &mut Window, cx: &mut App) {
+        advance_focus(window, cx, Window::focus_next);
+    }
+
+    /// Reverse application-routed Tab while preserving the active focus trap.
+    pub fn focus_prev(window: &mut Window, cx: &mut App) {
+        retreat_focus(window, cx);
     }
 
     fn on_action_copy(&mut self, _: &Copy, window: &mut Window, cx: &mut Context<Self>) {

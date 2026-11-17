@@ -4235,6 +4235,20 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
     }
 
+    /// Set the validation function of the input field.
+    pub fn validate(mut self, f: impl Fn(&str, &mut App) -> bool + 'static) -> Self {
+        self.validate = Some(Box::new(f));
+        self
+    }
+
+    pub fn set_validator(
+        &mut self,
+        validate: impl Fn(&str, &mut App) -> bool + 'static,
+        _cx: &mut Context<Self>,
+    ) {
+        self.validate = Some(Box::new(validate));
+    }
+
     pub(crate) fn is_valid_input(&self, new_text: &str, cx: &mut Context<Self>) -> bool {
         if new_text.is_empty() {
             return true;
@@ -4426,10 +4440,24 @@ impl<M: InputModeKind> InputBaseState<M> {
             );
         }
 
+        let requested_intent = self.undo_manager.take_pending_intent();
+        if self.is_multi_line() && self.validate.is_some() && !self.replaying_history {
+            // Validate the complete proposed batch before changing text,
+            // annotations, selections or history. Invalid hydrated text may
+            // still be edited, matching the single-line recovery policy.
+            let mut pending = self.text.clone();
+            for (range, text) in &sorted {
+                pending.replace(range.clone(), text);
+            }
+            if !self.is_valid_input(&pending.to_string(), cx)
+                && self.is_valid_input(&self.text.to_string(), cx) {
+                return;
+            }
+        }
+
         // Wrap multiple edits in one explicit transaction so they undo as a
         // unit. A single edit records directly, which keeps it eligible for
         // the undo manager's typing coalescing.
-        let requested_intent = self.undo_manager.take_pending_intent();
         let selection_before = *self.active_selection();
         let original_selections: Vec<CursorSelection> = self.selections.iter().copied().collect();
         // Snapshot the cursors before applying, so undo can restore them. A
@@ -5038,7 +5066,7 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
         self.mode.adjust_auto_closed_pair(&range, new_text.len());
         self.text.replace(range.clone(), new_text);
 
-        if self.is_single_line() {
+        if self.is_single_line() || self.validate.is_some() {
             let pending_text = self.text.to_string();
             // See the same NOTE in `replace_text_in_range`.
             if !self.replaying_history
@@ -13198,20 +13226,6 @@ impl InputBaseState<crate::input::InputMode> {
         _cx: &mut Context<Self>,
     ) {
         self.pattern = Some(pattern);
-    }
-
-    /// Set the validation function of the input field.
-    pub fn validate(mut self, f: impl Fn(&str, &mut App) -> bool + 'static) -> Self {
-        self.validate = Some(Box::new(f));
-        self
-    }
-
-    pub fn set_validator(
-        &mut self,
-        validate: impl Fn(&str, &mut App) -> bool + 'static,
-        _cx: &mut Context<Self>,
-    ) {
-        self.validate = Some(Box::new(validate));
     }
 
     /// Set the step value of the [`super::NumberInput`] for increment/decrement.

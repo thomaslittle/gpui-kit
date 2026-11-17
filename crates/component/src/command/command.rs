@@ -11,6 +11,7 @@ use crate::command::{
     state::{CommandModel, CommandState, OnCancel, OnIndex, OnQuery},
 };
 
+pub(crate) type CommandQuerySlot = dyn Fn(&Entity<crate::input::InputState>, &mut Window, &mut App) -> AnyElement;
 pub(crate) type CommandSlot = dyn Fn(&CommandState, &mut Window, &mut App) -> AnyElement;
 
 /// Presentation of a [`Command`], pushed into its state on every render.
@@ -22,6 +23,7 @@ pub(crate) struct CommandOptions {
     pub(crate) max_h: DefiniteLength,
     pub(crate) scroll_bounce: Option<bool>,
     pub(crate) bordered: bool,
+    pub(crate) query_input: Option<Rc<CommandQuerySlot>>,
     pub(crate) header: Option<Rc<CommandSlot>>,
     pub(crate) footer: Option<Rc<CommandSlot>>,
 }
@@ -35,6 +37,7 @@ impl Default for CommandOptions {
             max_h: rems(18.75).into(),
             scroll_bounce: None,
             bordered: true,
+            query_input: None,
             header: None,
             footer: None,
         }
@@ -222,6 +225,17 @@ impl Command {
     /// such as a [`crate::Dialog`].
     pub fn bordered(mut self, bordered: bool) -> Self {
         self.options.bordered = bordered;
+        self
+    }
+
+    /// Style the retained query editor without replacing its state or subscriptions.
+    pub fn query_input<F, E>(mut self, render: F) -> Self
+    where
+        F: Fn(&Entity<crate::input::InputState>, &mut Window, &mut App) -> E + 'static,
+        E: IntoElement,
+    {
+        self.options.query_input = Some(Rc::new(move |input, window, cx|
+            render(input, window, cx).into_any_element()));
         self
     }
 

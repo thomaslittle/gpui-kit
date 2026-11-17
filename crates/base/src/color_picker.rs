@@ -11,7 +11,7 @@ use gpui::{
 use smallvec::SmallVec;
 
 use crate::{
-    RoleOverride, StyledExt as _,
+    RoleOverride, StyledExt as _, TestSupportExt as _, a11y_disabled::A11yDisabledExt as _,
     actions::{Cancel, Confirm},
     input::InputEvent,
     slider::{SliderEvent, SliderState},
@@ -610,7 +610,7 @@ type SwatchHoverHandler = Rc<dyn Fn(Hsla, bool, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct ColorSwatch {
     id: ElementId,
-    base: Stateful<Div>,
+    base: crate::ObservedElement<Stateful<Div>>,
     color: Hsla,
     selected: bool,
     disabled: bool,
@@ -628,7 +628,7 @@ impl ColorSwatch {
     pub fn new(id: impl Into<ElementId>, color: Hsla) -> Self {
         let id = id.into();
         Self {
-            base: div().id(id.clone()),
+            base: div().id(id.clone()).test_support(),
             id,
             color,
             selected: false,
@@ -771,6 +771,7 @@ impl RenderOnce for ColorSwatch {
             )
             .children(self.children)
             .refine_style(&self.style)
+            .a11y_disabled(disabled)
     }
 }
 

@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, ElementId, FocusHandle, InteractiveElement as _,
+    AccessibleAction, AnyElement, App, ElementId, FocusHandle, InteractiveElement, Interactivity,
     IntoElement, KeyBinding, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _,
 };
 
@@ -165,6 +165,14 @@ impl Styled for Select {
     }
 }
 
+impl InteractiveElement for Select {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for Select {}
+
 impl ParentElement for Select {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
         self.children.extend(elements);
@@ -299,8 +307,13 @@ impl RenderOnce for Select {
                         handler(true, window, cx);
                     }
 
-                    if let Some(handle) = content_focus_handle.as_ref() {
-                        handle.focus(window, cx);
+                    // Confirming an open control may close it and restore
+                    // focus in the application callback. Do not override
+                    // that with a handle belonging to an unmounted popup.
+                    if !open {
+                        if let Some(handle) = content_focus_handle.as_ref() {
+                            handle.focus(window, cx);
+                        }
                     }
                 }
             })
